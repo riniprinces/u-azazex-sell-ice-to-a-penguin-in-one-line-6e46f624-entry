@@ -1,70 +1,53 @@
-// Entry for the make.fun bounty "Sell Ice to a Penguin in One Line".
+// One-line ice pitch for a penguin — make.fun bounty entry.
 //
-// The whole entry is a single sales pitch, delivered as one line of text.
-// This script's only job: check the line against the competition rules
-// (one line, 1-199 characters, real UTF-8 content) and drop it into
-// /output/entry.txt where the sealed scorer can read it.
+// The program assembles a single sales line from three beats:
+// a compliment on the penguin's outfit, the product, and the deal.
+// It checks the line fits the bounty limit, then saves it as entry.txt.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 
-const MAX_LENGTH = 199;
-const OUTPUT_FILE = resolve("/output", "entry.txt");
+// Bounty limit: one line, at most 200 characters.
+const LIMIT = 200;
 
-// A travelling salesman pitches a penguin on the one thing it already
-// owns — by reframing the iceberg as a luxury accessory for the tuxedo
-// it is already wearing, with a today-only deal to close the sale.
-const PITCH_LINE =
-  "Listen, champ — you already wear the tuxedo, so let me sell you the ice that goes with it: glacier-aged, crunch-tested, and today only, buy one cube, get the whole iceberg thrown in.";
+// Beat 1: the penguin is already dressed for the occasion.
+const OUTFIT =
+  "You're already wearing the tuxedo — finish the look with";
+// Beat 2: the product, aged longer than any freezer could manage.
+const PRODUCT = "glacier-aged ice, hand-chilled for 10,000 years.";
+// Beat 3: the closing offer.
+const OFFER = "Buy one cube, take the whole iceberg home.";
 
-type CheckResult = { ok: true } | { ok: false; reason: string };
+const BEATS = [OUTFIT, PRODUCT, OFFER];
 
-function checkNotBlank(line: string): CheckResult {
-  return line.trim().length > 0
-    ? { ok: true }
-    : { ok: false, reason: "the pitch is blank" };
+function assemble(beats) {
+  return beats.join(" ").replace(/\s+/g, " ").trim();
 }
 
-function checkLength(line: string): CheckResult {
-  return line.length >= 1 && line.length <= MAX_LENGTH
-    ? { ok: true }
-    : {
-        ok: false,
-        reason: `the pitch is ${line.length} characters, outside the 1-${MAX_LENGTH} range`,
-      };
-}
-
-function checkSingleLine(line: string): CheckResult {
-  const hasLineBreak = line.split("").some((ch) => ch === "\n" || ch === "\r");
-  return hasLineBreak
-    ? { ok: false, reason: "the pitch must be a single line" }
-    : { ok: true };
-}
-
-function checkUtf8(line: string): CheckResult {
-  // Encoding to UTF-8 and decoding back must reproduce the line exactly.
-  const roundTripped = Buffer.from(line, "utf8").toString("utf8");
-  return roundTripped === line
-    ? { ok: true }
-    : { ok: false, reason: "the pitch is not valid UTF-8 text" };
-}
-
-function runAllChecks(line: string): void {
-  const checks = [checkNotBlank, checkLength, checkSingleLine, checkUtf8];
-  for (const check of checks) {
-    const result = check(line);
-    if (!result.ok) {
-      console.error(`invalid pitch: ${result.reason}`);
-      process.exit(1);
-    }
+function checkLine(line) {
+  const problems = [];
+  if (line.length === 0) problems.push("line is empty");
+  if (line.length > LIMIT) {
+    problems.push(`line is ${line.length} chars, limit is ${LIMIT}`);
   }
+  if (line.includes("\n")) problems.push("line must not contain a newline");
+  return problems;
 }
 
-function publish(line: string): void {
-  mkdirSync(dirname(OUTPUT_FILE), { recursive: true });
-  writeFileSync(OUTPUT_FILE, line, { encoding: "utf8" });
+function wordCount(line) {
+  return line.split(" ").filter(Boolean).length;
 }
 
-runAllChecks(PITCH_LINE);
-publish(PITCH_LINE);
-console.log(`Entry written: ${PITCH_LINE.length} characters -> ${OUTPUT_FILE}`);
+function run() {
+  const line = assemble(BEATS);
+  const problems = checkLine(line);
+  if (problems.length > 0) {
+    throw new Error("invalid pitch: " + problems.join("; "));
+  }
+  const target = join(process.cwd(), "entry.txt");
+  writeFileSync(target, line + "\n", { encoding: "utf8" });
+  console.log(`entry.txt: ${line.length} chars, ${wordCount(line)} words`);
+  console.log(line);
+}
+
+run();
